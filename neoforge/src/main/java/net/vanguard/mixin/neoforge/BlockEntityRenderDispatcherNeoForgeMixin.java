@@ -6,6 +6,8 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.core.BlockPos;
+import net.vanguard.config.VanguardConfig;
 import net.vanguard.culling.EntityCuller;
 import net.vanguard.culling.OcclusionCuller;
 import org.spongepowered.asm.mixin.Mixin;
@@ -37,9 +39,23 @@ public abstract class BlockEntityRenderDispatcherNeoForgeMixin {
                                                    ModelFeatureRenderer.CrumblingOverlay breakProgress,
                                                    boolean globallyRendered, Frustum frustum,
                                                    CallbackInfoReturnable<BlockEntityRenderState> cir) {
-        if (OcclusionCuller.get().isBlockEntityOccluded(blockEntity, globallyRendered, this.cameraPos)) {
+        if (isBlockEntityBeyondDistance(blockEntity, this.cameraPos) ||
+                OcclusionCuller.get().isBlockEntityOccluded(blockEntity, globallyRendered, this.cameraPos)) {
             EntityCuller.get().onBlockEntityCulled();
             cir.setReturnValue(null);
         }
+    }
+
+    /** Culls block entities past {@code blockEntityMaxDistance}; 0 keeps vanilla behaviour. */
+    private static boolean isBlockEntityBeyondDistance(BlockEntity blockEntity, Vec3 cameraPos) {
+        double maxDistance = VanguardConfig.get().blockEntityMaxDistance;
+        if (maxDistance <= 0.0 || cameraPos == null) {
+            return false;
+        }
+        BlockPos pos = blockEntity.getBlockPos();
+        double dx = pos.getX() + 0.5 - cameraPos.x;
+        double dy = pos.getY() + 0.5 - cameraPos.y;
+        double dz = pos.getZ() + 0.5 - cameraPos.z;
+        return dx * dx + dy * dy + dz * dz > maxDistance * maxDistance;
     }
 }

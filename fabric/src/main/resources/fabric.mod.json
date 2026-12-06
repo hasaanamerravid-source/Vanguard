@@ -13,6 +13,9 @@
   "entrypoints": {
     "client": [
       "net.vanguard.fabric.VanguardFabric"
+    ],
+    "modmenu": [
+      "net.vanguard.fabric.VanguardModMenu"
     ]
   },
   "mixins": [
@@ -20,6 +23,10 @@
   ],
   "depends": {
     "fabricloader": ">=0.20.1",
-    "minecraft": "~26.3"
+    "minecraft": "~26.3",
+    "cloth-config": ">=26.3"
+  },
+  "suggests": {
+    "modmenu": "*"
   }
 }

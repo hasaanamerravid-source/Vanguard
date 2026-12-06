@@ -156,6 +156,11 @@ public final class EntityCuller {
         return this.predictiveActive && frustum == this.predictiveBase ? this.predictiveFrustum : frustum;
     }
 
+    /** Multiplier applied to vanilla per-entity render distance; 1.0 keeps vanilla behaviour. */
+    public double entityRenderDistanceScale() {
+        return this.config.entityRenderDistance;
+    }
+
     public void onCandidate() {
         this.total++;
     }
@@ -235,6 +240,10 @@ public final class EntityCuller {
         double dy = y - this.cameraY;
         double dz = z - this.cameraZ;
         double distanceSq = dx * dx + dy * dy + dz * dz;
+        double maxDistance = this.config.particleMaxDistance;
+        if (maxDistance > 0.0 && distanceSq > maxDistance * maxDistance) {
+            return true;
+        }
         if (distanceSq <= this.config.particleMinDistance * this.config.particleMinDistance) {
             return false;
         }

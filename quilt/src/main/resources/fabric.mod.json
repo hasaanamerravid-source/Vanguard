@@ -13,12 +13,19 @@
   "entrypoints": {
     "client": [
       "net.vanguard.quilt.VanguardQuilt"
+    ],
+    "modmenu": [
+      "net.vanguard.quilt.VanguardQuiltModMenu"
     ]
   },
   "mixins": [
     "vanguard.mixins.json"
   ],
   "depends": {
-    "minecraft": "~26.3"
+    "minecraft": "~26.3",
+    "cloth-config": "*"
+  },
+  "suggests": {
+    "modmenu": "*"
   }
 }

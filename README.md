@@ -38,16 +38,16 @@ a server has no effect.
 | Quilt Loader | Any loader that supports Fabric mods |
 | NeoForge | 26.3.0.103 or newer |
 
-No Fabric API or QSL dependency is required.
+Cloth Config API (`cloth-config` on Fabric/Quilt, `cloth_config` on NeoForge, version 26.3 or newer) is a required dependency. No Fabric API or QSL dependency is required otherwise. ModMenu on Fabric/Quilt is optional and provides the config button.
 
 ## Installation
 
 1. Install the loader for your platform.
 2. Place the matching jar in the instance's `mods` directory:
 
-   - `vanguard-fabric-1.0.0+26.3.jar`
-   - `vanguard-quilt-1.0.0+26.3.jar`
-   - `vanguard-neoforge-1.0.0+26.3.jar`
+   - `vanguard-fabric-1.1.0+26.3.jar`
+   - `vanguard-quilt-1.1.0+26.3.jar`
+   - `vanguard-neoforge-1.1.0+26.3.jar`
 
 3. Start the client.
 
@@ -56,8 +56,15 @@ because Quilt Loader loads Fabric-format mods natively.
 
 ## Configuration
 
-The first launch writes `config/vanguard.json`. Edit the file and restart the client to
-apply changes. Invalid or non-finite values are clamped to the ranges below.
+The first launch writes `config/vanguard.json`. There are two ways to change it:
+
+- **In-game config menu.** Vanguard adds a Cloth Config screen. On Fabric and Quilt, open it
+  through ModMenu (if installed); on NeoForge, use the **Config** button in the mod list. The
+  screen exposes every key below, applies and saves on close, and re-clamps values.
+- **Edit the file.** Edit `config/vanguard.json` and restart the client (or use the in-game
+  reload); invalid or non-finite values are clamped to the ranges below.
+
+Cloth Config API is a required dependency of this version.
 
 | Key | Default | Range | Effect |
 | --- | --- | --- | --- |
@@ -80,6 +87,9 @@ apply changes. Invalid or non-finite values are clamped to the ranges below.
 | `particleCulling` | `true` | | Enables particle culling. |
 | `particleMinDistance` | `12.0` | 0.0–64.0 | Particles closer than this are never culled. |
 | `particleFovRatio` | `1.0` | 0.1–3.0 | Angle limit, relative to half-FOV, for distant particles. |
+| `particleMaxDistance` | `0.0` | 0.0–256.0 | Particles farther than this many blocks are not spawned; 0 keeps vanilla behaviour. |
+| `entityRenderDistance` | `1.0` | 0.25–1.0 | Scales vanilla per-entity render distance down; 1.0 keeps vanilla behaviour. |
+| `blockEntityMaxDistance` | `0.0` | 0.0–256.0 | Block entities farther than this many blocks are not rendered; 0 keeps vanilla behaviour. |
 | `debugLine` | `true` | | Adds the Vanguard line to the F3 overlay. |
 
 Players, spectators, invisible or glowing entities, named entities, leashed entities,
@@ -109,9 +119,9 @@ gradle :fabric:build :quilt:build :neoforge:build
 
 Artifacts:
 
-- `fabric/build/libs/vanguard-fabric-1.0.0+26.3.jar`
-- `quilt/build/libs/vanguard-quilt-1.0.0+26.3.jar`
-- `neoforge/build/libs/vanguard-neoforge-1.0.0+26.3.jar`
+- `fabric/build/libs/vanguard-fabric-1.1.0+26.3.jar`
+- `quilt/build/libs/vanguard-quilt-1.1.0+26.3.jar`
+- `neoforge/build/libs/vanguard-neoforge-1.1.0+26.3.jar`
 
 The common source set lives in `common/src/main/java`. Fabric and Quilt hooks are in
 `common/src/fabric`, and NeoForge hooks are in `neoforge/src/main/java`.

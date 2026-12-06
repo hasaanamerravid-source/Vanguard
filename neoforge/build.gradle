@@ -37,10 +37,19 @@ sourceSets {
 
 repositories {
     maven {
+        name = 'shedaniel'
+        url = 'https://maven.shedaniel.me'
+    }
+
+    maven {
         name = 'NeoForged'
         url = 'https://maven.neoforged.net/releases'
     }
     mavenCentral()
+}
+
+dependencies {
+    implementation "me.shedaniel.cloth:cloth-config-neoforge:26.3.159"
 }
 
 processResources {

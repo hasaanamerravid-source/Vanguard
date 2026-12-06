@@ -14,9 +14,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Plain JSON configuration. The file is read once, on the render thread, the
- * first time an optimization needs a setting. There is deliberately no config
- * GUI: editing config/vanguard.json and restarting is the supported workflow.
+ * Plain JSON configuration stored at {@code config/vanguard.json}. The file is read once, on the
+ * render thread, the first time an optimization needs a setting. The same fields back the Cloth
+ * Config screen; whatever writes them, {@link #validate()} clamps everything back into range
+ * before it is used or saved, and invalid or non-finite values fall back to their defaults.
  */
 public final class VanguardConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -36,6 +37,8 @@ public final class VanguardConfig {
 
     public boolean blockEntityOcclusion = true;
     public int blockEntityOcclusionBudget = 32;
+    /** Block entities farther than this many blocks are not rendered; 0 keeps vanilla behaviour. */
+    public double blockEntityMaxDistance = 0.0;
 
     public boolean foveatedLod = true;
     public double lodNearDistance = 24.0;
@@ -43,9 +46,14 @@ public final class VanguardConfig {
     public double lodFoveaRatio = 0.7;
     public int animationRefreshFrames = 4;
 
+    /** Scales vanilla per-entity render distance down; 1.0 keeps vanilla behaviour. */
+    public double entityRenderDistance = 1.0;
+
     public boolean particleCulling = true;
     public double particleMinDistance = 12.0;
     public double particleFovRatio = 1.0;
+    /** Particles farther than this many blocks are not spawned; 0 keeps vanilla behaviour. */
+    public double particleMaxDistance = 0.0;
 
     public boolean debugLine = true;
 
@@ -60,6 +68,11 @@ public final class VanguardConfig {
             instance = config;
         }
         return config;
+    }
+
+    /** Re-reads the config file from disk, replacing the live instance. */
+    public static void reload() {
+        instance = load();
     }
 
     private static VanguardConfig load() {
@@ -86,13 +99,54 @@ public final class VanguardConfig {
         return config;
     }
 
-    private static Path configPath() {
+    /** Clamps every field into range and persists this config to {@code config/vanguard.json}. */
+    public void save() {
+        validate();
+        save(configPath());
+    }
+
+    /** Resets every field to its default value; does not write to disk. */
+    public void resetToDefaults() {
+        VanguardConfig defaults = new VanguardConfig();
+        copyInto(defaults, this);
+    }
+
+    /** Copies every tunable from {@code source} into {@code target}. */
+    public static void copyInto(VanguardConfig source, VanguardConfig target) {
+        target.enabled = source.enabled;
+        target.predictiveCulling = source.predictiveCulling;
+        target.predictionStrength = source.predictionStrength;
+        target.maxPredictionOffset = source.maxPredictionOffset;
+        target.occlusionCulling = source.occlusionCulling;
+        target.occlusionBudget = source.occlusionBudget;
+        target.occlusionCacheMillis = source.occlusionCacheMillis;
+        target.occlusionMinDistance = source.occlusionMinDistance;
+        target.occlusionMaxDistance = source.occlusionMaxDistance;
+        target.blockEntityOcclusion = source.blockEntityOcclusion;
+        target.blockEntityOcclusionBudget = source.blockEntityOcclusionBudget;
+        target.blockEntityMaxDistance = source.blockEntityMaxDistance;
+        target.foveatedLod = source.foveatedLod;
+        target.lodNearDistance = source.lodNearDistance;
+        target.lodFarDistance = source.lodFarDistance;
+        target.lodFoveaRatio = source.lodFoveaRatio;
+        target.animationRefreshFrames = source.animationRefreshFrames;
+        target.entityRenderDistance = source.entityRenderDistance;
+        target.particleCulling = source.particleCulling;
+        target.particleMinDistance = source.particleMinDistance;
+        target.particleFovRatio = source.particleFovRatio;
+        target.particleMaxDistance = source.particleMaxDistance;
+        target.debugLine = source.debugLine;
+    }
+
+    /** Returns the on-disk location of the config file. */
+    public static Path configPath() {
         Minecraft minecraft = Minecraft.getInstance();
         Path gameDirectory = minecraft == null ? Path.of(".") : minecraft.gameDirectory.toPath();
         return gameDirectory.resolve("config").resolve("vanguard.json");
     }
 
-    private void validate() {
+    /** Clamps every field into its documented range, repairing non-finite values to defaults. */
+    public void validate() {
         predictionStrength = clamp(predictionStrength, 0.0, 4.0, 1.0);
         maxPredictionOffset = clamp(maxPredictionOffset, 0.0, 16.0, 6.0);
 
@@ -105,14 +159,18 @@ public final class VanguardConfig {
         }
 
         blockEntityOcclusionBudget = clamp(blockEntityOcclusionBudget, 0, 128);
+        blockEntityMaxDistance = clamp(blockEntityMaxDistance, 0.0, 256.0, 0.0);
 
         lodNearDistance = clamp(lodNearDistance, 4.0, 128.0, 24.0);
         lodFarDistance = clamp(lodFarDistance, lodNearDistance, 256.0, 64.0);
         lodFoveaRatio = clamp(lodFoveaRatio, 0.1, 2.0, 0.7);
         animationRefreshFrames = clamp(animationRefreshFrames, 2, 20);
 
+        entityRenderDistance = clamp(entityRenderDistance, 0.25, 1.0, 1.0);
+
         particleMinDistance = clamp(particleMinDistance, 0.0, 64.0, 12.0);
         particleFovRatio = clamp(particleFovRatio, 0.1, 3.0, 1.0);
+        particleMaxDistance = clamp(particleMaxDistance, 0.0, 256.0, 0.0);
     }
 
     private void save(Path path) {
