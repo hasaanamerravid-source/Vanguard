@@ -1,12 +1,12 @@
 package net.vanguard.mixin;
 
-import net.vanguard.config.VanguardConfig;
-
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
+import net.vanguard.config.VanguardConfig;
 import net.vanguard.culling.EntityCuller;
 import net.vanguard.culling.OcclusionCuller;
 import org.spongepowered.asm.mixin.Mixin;
@@ -38,7 +38,7 @@ public abstract class BlockEntityRenderDispatcherMixin {
         if (maxDistance <= 0.0 || cameraPos == null) {
             return false;
         }
-        net.minecraft.core.BlockPos pos = blockEntity.getBlockPos();
+        BlockPos pos = blockEntity.getBlockPos();
         double dx = pos.getX() + 0.5 - cameraPos.x;
         double dy = pos.getY() + 0.5 - cameraPos.y;
         double dz = pos.getZ() + 0.5 - cameraPos.z;
