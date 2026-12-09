@@ -29,6 +29,25 @@ public abstract class BlockEntityRenderDispatcherMixin {
                 OcclusionCuller.get().isBlockEntityOccluded(blockEntity, globallyRendered, this.cameraPos)) {
             EntityCuller.get().onBlockEntityCulled();
             cir.setReturnValue(null);
+            return;
+        }
+        // A state that is being broken or drawn globally must update every
+        // frame; everything else may reuse a recent extraction.
+        if (breakProgress == null && !globallyRendered) {
+            BlockEntityRenderState cached = EntityCuller.get().reuseBlockEntityState(blockEntity);
+            if (cached != null) {
+                cir.setReturnValue(cached);
+            }
+        }
+    }
+
+    @Inject(method = "tryExtractRenderState", at = @At("RETURN"))
+    private void vanguard$cacheBlockEntityState(BlockEntity blockEntity, float partialTicks,
+                                                ModelFeatureRenderer.CrumblingOverlay breakProgress,
+                                                boolean globallyRendered,
+                                                CallbackInfoReturnable<BlockEntityRenderState> cir) {
+        if (breakProgress == null && !globallyRendered) {
+            EntityCuller.get().storeBlockEntityState(blockEntity, cir.getReturnValue());
         }
     }
 

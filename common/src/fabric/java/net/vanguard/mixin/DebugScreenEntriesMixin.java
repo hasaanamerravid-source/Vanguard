@@ -1,10 +1,14 @@
 package net.vanguard.mixin;
 
+import net.minecraft.client.core.registries.ClientRegistries;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.gui.components.debug.DebugScreenEntry;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
 import net.minecraft.client.gui.components.debug.DebugScreenProfile;
+import net.minecraft.core.Registry;
+import net.minecraft.core.WritableRegistry;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.vanguard.Vanguard;
 import net.vanguard.debug.VanguardDebugEntry;
 import org.spongepowered.asm.mixin.Final;
@@ -18,27 +22,31 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * Adds Vanguard's debug line to the client debug-entry registry and enables it
+ * in the default and performance profiles. 26.4 registers debug entries through
+ * {@code BuiltInClientRegistries.DEBUG_SCREEN_ENTRY}, so the entry is added at
+ * the end of {@code DebugScreenEntries.bootstrap}.
+ */
 @Mixin(DebugScreenEntries.class)
 public abstract class DebugScreenEntriesMixin {
     @Shadow
     @Final
-    private static Map<Identifier, DebugScreenEntry> ENTRIES_BY_ID;
-
-    @Shadow
-    @Final
     @Mutable
-    public static Map<DebugScreenProfile, Map<Identifier, DebugScreenEntryStatus>> PROFILES;
+    public static Map<DebugScreenProfile, Map<ResourceKey<DebugScreenEntry>, DebugScreenEntryStatus>> PROFILES;
 
-    @Inject(method = "<clinit>", at = @At("TAIL"))
-    private static void vanguard$registerDebugEntry(CallbackInfo ci) {
-        Identifier id = Identifier.fromNamespaceAndPath(Vanguard.MOD_ID, "entity_culling");
-        ENTRIES_BY_ID.put(id, new VanguardDebugEntry());
+    @Inject(method = "bootstrap", at = @At("TAIL"))
+    private static void vanguard$registerDebugEntry(WritableRegistry<DebugScreenEntry> registry, CallbackInfo ci) {
+        ResourceKey<DebugScreenEntry> id = ResourceKey.create(
+                ClientRegistries.DEBUG_SCREEN_ENTRY,
+                Identifier.fromNamespaceAndPath(Vanguard.MOD_ID, "entity_culling"));
+        Registry.register(registry, id, new VanguardDebugEntry());
 
-        Map<Identifier, DebugScreenEntryStatus> defaultProfile =
+        Map<ResourceKey<DebugScreenEntry>, DebugScreenEntryStatus> defaultProfile =
                 new HashMap<>(PROFILES.get(DebugScreenProfile.DEFAULT));
         defaultProfile.put(id, DebugScreenEntryStatus.IN_OVERLAY);
 
-        Map<Identifier, DebugScreenEntryStatus> performanceProfile =
+        Map<ResourceKey<DebugScreenEntry>, DebugScreenEntryStatus> performanceProfile =
                 new HashMap<>(PROFILES.get(DebugScreenProfile.PERFORMANCE));
         performanceProfile.put(id, DebugScreenEntryStatus.IN_OVERLAY);
 

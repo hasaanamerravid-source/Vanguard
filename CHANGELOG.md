@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.2.0+26.4
+
+New version for Minecraft 26.4 (Deep Freeze). Every optimization from 1.1.0 is kept; this
+updates the mod for 26.4's rewritten debug screen and client registries and adds block
+entity LOD.
+
+### 26.4 port
+
+- Built against Minecraft 26.4, Fabric Loom 1.19.7, NeoForge 26.4.0.0-beta and Cloth Config
+  26.3.161. Fabric Loader 0.20.1 is unchanged.
+- The debug line now integrates with 26.4's grouped debug screen: it is registered through
+  the `DEBUG_SCREEN_ENTRY` client registry and displayed in the `MISC` group (previously a
+  flat line). The default and performance profiles still enable it.
+
+### New optimization
+
+- **Block entity LOD** (`blockEntityLod`, on by default; `blockEntityRefreshFrames`, default 4,
+  range 2-20): peripheral and distant block entities reuse their extracted render state for
+  a few frames instead of being re-extracted every frame. The cache is keyed by block
+  position and validated against the block entity type; block entities being broken or
+  drawn globally always update. The F3 line reports the throttled subset as
+  `block entities: N (throttled: M)`.
+
 ## 1.1.0+26.3
 
 New version for Minecraft 26.3. Every optimization from 1.0.1 is kept; this adds an in-game

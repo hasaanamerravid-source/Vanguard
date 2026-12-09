@@ -43,6 +43,31 @@ public abstract class BlockEntityRenderDispatcherNeoForgeMixin {
                 OcclusionCuller.get().isBlockEntityOccluded(blockEntity, globallyRendered, this.cameraPos)) {
             EntityCuller.get().onBlockEntityCulled();
             cir.setReturnValue(null);
+            return;
+        }
+        // A state that is being broken or drawn globally must update every
+        // frame; everything else may reuse a recent extraction.
+        if (breakProgress == null && !globallyRendered) {
+            BlockEntityRenderState cached = EntityCuller.get().reuseBlockEntityState(blockEntity);
+            if (cached != null) {
+                cir.setReturnValue(cached);
+            }
+        }
+    }
+
+    @Inject(
+            method = "tryExtractRenderState(Lnet/minecraft/world/level/block/entity/BlockEntity;F" +
+                    "Lnet/minecraft/client/renderer/feature/ModelFeatureRenderer$CrumblingOverlay;Z" +
+                    "Lnet/minecraft/client/renderer/culling/Frustum;)" +
+                    "Lnet/minecraft/client/renderer/blockentity/state/BlockEntityRenderState;",
+            at = @At("RETURN")
+    )
+    private void vanguard$cacheBlockEntityState(BlockEntity blockEntity, float partialTicks,
+                                                ModelFeatureRenderer.CrumblingOverlay breakProgress,
+                                                boolean globallyRendered, Frustum frustum,
+                                                CallbackInfoReturnable<BlockEntityRenderState> cir) {
+        if (breakProgress == null && !globallyRendered) {
+            EntityCuller.get().storeBlockEntityState(blockEntity, cir.getReturnValue());
         }
     }
 

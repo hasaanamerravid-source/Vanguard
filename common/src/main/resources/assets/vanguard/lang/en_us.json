@@ -28,6 +28,8 @@
   "vanguard.config.animationRefreshFrames": "Animation Refresh Frames",
   "vanguard.config.entityRenderDistance": "Entity Render Distance",
   "vanguard.config.entityRenderDistance.tooltip": "Scales vanilla per-entity render distance down. 1.0 keeps vanilla behaviour.",
+  "vanguard.config.blockEntityLod": "Block Entity LOD",
+  "vanguard.config.blockEntityRefreshFrames": "Block Entity Refresh Frames",
   "vanguard.config.particleCulling": "Particle Culling",
   "vanguard.config.particleMinDistance": "Particle Min Distance",
   "vanguard.config.particleFovRatio": "Particle FOV Ratio",

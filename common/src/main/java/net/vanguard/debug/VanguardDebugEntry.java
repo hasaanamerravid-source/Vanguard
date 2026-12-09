@@ -1,5 +1,6 @@
 package net.vanguard.debug;
 
+import net.minecraft.client.gui.components.debug.DebugGroups;
 import net.minecraft.client.gui.components.debug.DebugScreenDisplayer;
 import net.minecraft.client.gui.components.debug.DebugScreenEntry;
 import net.minecraft.world.level.Level;
@@ -18,6 +19,6 @@ public final class VanguardDebugEntry implements DebugScreenEntry {
         if (!culler.isDebugLineEnabled()) {
             return;
         }
-        displayer.addLine(culler.debugLine());
+        displayer.addToGroup(DebugGroups.MISC, culler.debugLine());
     }
 }

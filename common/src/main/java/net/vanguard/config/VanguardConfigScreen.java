@@ -126,6 +126,15 @@ public final class VanguardConfigScreen {
                 .setTooltip(Component.translatable("vanguard.config.entityRenderDistance.tooltip"))
                 .setSaveConsumer(value -> config.entityRenderDistance = value)
                 .build());
+        lod.addEntry(entries.startBooleanToggle(Component.translatable("vanguard.config.blockEntityLod"), config.blockEntityLod)
+                .setDefaultValue(true)
+                .setSaveConsumer(value -> config.blockEntityLod = value)
+                .build());
+        lod.addEntry(entries.startIntField(Component.translatable("vanguard.config.blockEntityRefreshFrames"), config.blockEntityRefreshFrames)
+                .setDefaultValue(4)
+                .setMin(2).setMax(20)
+                .setSaveConsumer(value -> config.blockEntityRefreshFrames = value)
+                .build());
 
         ConfigCategory particles = builder.getOrCreateCategory(Component.translatable("vanguard.config.category.particles"));
         particles.addEntry(entries.startBooleanToggle(Component.translatable("vanguard.config.particleCulling"), config.particleCulling)

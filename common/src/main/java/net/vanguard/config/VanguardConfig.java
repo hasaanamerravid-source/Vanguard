@@ -40,6 +40,9 @@ public final class VanguardConfig {
     /** Block entities farther than this many blocks are not rendered; 0 keeps vanilla behaviour. */
     public double blockEntityMaxDistance = 0.0;
 
+    public boolean blockEntityLod = true;
+    public int blockEntityRefreshFrames = 4;
+
     public boolean foveatedLod = true;
     public double lodNearDistance = 24.0;
     public double lodFarDistance = 64.0;
@@ -125,6 +128,8 @@ public final class VanguardConfig {
         target.blockEntityOcclusion = source.blockEntityOcclusion;
         target.blockEntityOcclusionBudget = source.blockEntityOcclusionBudget;
         target.blockEntityMaxDistance = source.blockEntityMaxDistance;
+        target.blockEntityLod = source.blockEntityLod;
+        target.blockEntityRefreshFrames = source.blockEntityRefreshFrames;
         target.foveatedLod = source.foveatedLod;
         target.lodNearDistance = source.lodNearDistance;
         target.lodFarDistance = source.lodFarDistance;
@@ -160,6 +165,7 @@ public final class VanguardConfig {
 
         blockEntityOcclusionBudget = clamp(blockEntityOcclusionBudget, 0, 128);
         blockEntityMaxDistance = clamp(blockEntityMaxDistance, 0.0, 256.0, 0.0);
+        blockEntityRefreshFrames = clamp(blockEntityRefreshFrames, 2, 20);
 
         lodNearDistance = clamp(lodNearDistance, 4.0, 128.0, 24.0);
         lodFarDistance = clamp(lodFarDistance, lodNearDistance, 256.0, 64.0);

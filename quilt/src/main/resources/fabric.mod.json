@@ -3,7 +3,7 @@
   "id": "vanguard",
   "version": "${version}",
   "name": "Vanguard (Quilt)",
-  "description": "Quilt build of Vanguard: predictive entity culling, occlusion culling, and foveated level-of-detail for Minecraft 26.3.",
+  "description": "Quilt build of Vanguard: predictive entity culling, occlusion culling, and foveated level-of-detail for Minecraft 26.4.",
   "authors": [
     "Hasaan Amer"
   ],
@@ -22,7 +22,7 @@
     "vanguard.mixins.json"
   ],
   "depends": {
-    "minecraft": "~26.3",
+    "minecraft": "~26.4",
     "cloth-config": "*"
   },
   "suggests": {

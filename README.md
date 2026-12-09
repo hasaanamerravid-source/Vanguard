@@ -1,6 +1,6 @@
 # Vanguard
 
-Vanguard is a client-side rendering optimization mod for Minecraft 26.3. It reduces the
+Vanguard is a client-side rendering optimization mod for Minecraft 26.4. It reduces the
 amount of work spent on entities, block entities, and particles that are invisible,
 barely visible, or far outside the center of the screen.
 
@@ -22,6 +22,10 @@ a server has no effect.
   is stopped by a full opaque block. Glass, leaves, fences, fluids, and the target's own
   block do not count as occluders. Results are cached briefly and the number of tests per
   frame is budgeted.
+- **Block entity LOD.** Peripheral and distant block entities reuse their extracted render
+  state for a few frames, so signs, chests, banners and other expensive block entity
+  renderers are not re-extracted every frame. Block entities that are being broken or are
+  drawn globally always update.
 - **Particle culling.** Particles beyond a minimum distance that fall outside the configured
   field-of-view cone are not spawned.
 - **F3 debug line.** The overlay reports total candidates, rendered entities, LOD-throttled
@@ -32,11 +36,11 @@ a server has no effect.
 
 | Component | Version |
 | --- | --- |
-| Minecraft | 26.3 |
+| Minecraft | 26.4 |
 | Java | 25 |
 | Fabric Loader | 0.20.1 or newer |
 | Quilt Loader | Any loader that supports Fabric mods |
-| NeoForge | 26.3.0.103 or newer |
+| NeoForge | 26.4.0.0-beta or newer |
 
 Cloth Config API (`cloth-config` on Fabric/Quilt, `cloth_config` on NeoForge, version 26.3 or newer) is a required dependency. No Fabric API or QSL dependency is required otherwise. ModMenu on Fabric/Quilt is optional and provides the config button.
 
@@ -45,9 +49,9 @@ Cloth Config API (`cloth-config` on Fabric/Quilt, `cloth_config` on NeoForge, ve
 1. Install the loader for your platform.
 2. Place the matching jar in the instance's `mods` directory:
 
-   - `vanguard-fabric-1.1.0+26.3.jar`
-   - `vanguard-quilt-1.1.0+26.3.jar`
-   - `vanguard-neoforge-1.1.0+26.3.jar`
+   - `vanguard-fabric-1.2.0+26.4.jar`
+   - `vanguard-quilt-1.2.0+26.4.jar`
+   - `vanguard-neoforge-1.2.0+26.4.jar`
 
 3. Start the client.
 
@@ -89,6 +93,8 @@ Cloth Config API is a required dependency of this version.
 | `particleFovRatio` | `1.0` | 0.1–3.0 | Angle limit, relative to half-FOV, for distant particles. |
 | `particleMaxDistance` | `0.0` | 0.0–256.0 | Particles farther than this many blocks are not spawned; 0 keeps vanilla behaviour. |
 | `entityRenderDistance` | `1.0` | 0.25–1.0 | Scales vanilla per-entity render distance down; 1.0 keeps vanilla behaviour. |
+| `blockEntityLod` | `true` | | Enables render-state reuse for peripheral and distant block entities. |
+| `blockEntityRefreshFrames` | `4` | 2–20 | Frame interval between full block entity render-state extractions at low LOD. |
 | `blockEntityMaxDistance` | `0.0` | 0.0–256.0 | Block entities farther than this many blocks are not rendered; 0 keeps vanilla behaviour. |
 | `debugLine` | `true` | | Adds the Vanguard line to the F3 overlay. |
 
@@ -101,13 +107,14 @@ occlusion culling.
 The Vanguard line has this form:
 
 ```text
-Vanguard  total: 128  rendered: 104  throttled: 9  culled: 24 (occluded: 11)  particles: 37  block entities: 6
+Vanguard  total: 128  rendered: 104  throttled: 9  culled: 24 (occluded: 11)  particles: 37  block entities: 6 (throttled: 2)
 ```
 
 `total` counts entities that reached the vanilla visibility test. `rendered` and `culled`
 partition that total after Vanguard's occlusion test. `throttled` counts entities that
 reused a cached LOD render state. The particle and block entity counters are independent
-of the entity totals.
+of the entity totals; the block entity `throttled` count is the subset whose extraction
+was reused from the LOD cache.
 
 ## Building
 
@@ -119,9 +126,9 @@ gradle :fabric:build :quilt:build :neoforge:build
 
 Artifacts:
 
-- `fabric/build/libs/vanguard-fabric-1.1.0+26.3.jar`
-- `quilt/build/libs/vanguard-quilt-1.1.0+26.3.jar`
-- `neoforge/build/libs/vanguard-neoforge-1.1.0+26.3.jar`
+- `fabric/build/libs/vanguard-fabric-1.2.0+26.4.jar`
+- `quilt/build/libs/vanguard-quilt-1.2.0+26.4.jar`
+- `neoforge/build/libs/vanguard-neoforge-1.2.0+26.4.jar`
 
 The common source set lives in `common/src/main/java`. Fabric and Quilt hooks are in
 `common/src/fabric`, and NeoForge hooks are in `neoforge/src/main/java`.

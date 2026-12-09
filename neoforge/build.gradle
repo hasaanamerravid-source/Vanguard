@@ -49,7 +49,7 @@ repositories {
 }
 
 dependencies {
-    implementation "me.shedaniel.cloth:cloth-config-neoforge:26.3.159"
+    implementation "me.shedaniel.cloth:cloth-config-neoforge:26.3.161"
 }
 
 processResources {
