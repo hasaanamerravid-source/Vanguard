@@ -1,14 +1,12 @@
 package net.vanguard.mixin;
 
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
-import net.vanguard.config.VanguardConfig;
-import net.vanguard.culling.EntityCuller;
-import net.vanguard.culling.OcclusionCuller;
+import net.vanguard.culling.BlockEntityCuller;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -20,24 +18,24 @@ public abstract class BlockEntityRenderDispatcherMixin {
     @Shadow
     private Vec3 cameraPos;
 
+    @Shadow
+    public abstract <E extends BlockEntity, S extends BlockEntityRenderState> BlockEntityRenderer<E, S> getRenderer(E blockEntity);
+
     @Inject(method = "tryExtractRenderState", at = @At("HEAD"), cancellable = true)
-    private void vanguard$cullOccludedBlockEntity(BlockEntity blockEntity, float partialTicks,
-                                                   ModelFeatureRenderer.CrumblingOverlay breakProgress,
-                                                   boolean globallyRendered,
-                                                   CallbackInfoReturnable<BlockEntityRenderState> cir) {
-        if (isBlockEntityBeyondDistance(blockEntity, this.cameraPos) ||
-                OcclusionCuller.get().isBlockEntityOccluded(blockEntity, globallyRendered, this.cameraPos)) {
-            EntityCuller.get().onBlockEntityCulled();
+    private void vanguard$cullOrReuseBlockEntity(BlockEntity blockEntity, float partialTicks,
+                                                 ModelFeatureRenderer.CrumblingOverlay breakProgress,
+                                                 boolean globallyRendered,
+                                                 CallbackInfoReturnable<BlockEntityRenderState> cir) {
+        if (BlockEntityCuller.shouldCull(blockEntity, globallyRendered, this.cameraPos)) {
             cir.setReturnValue(null);
             return;
         }
-        // A state that is being broken or drawn globally must update every
-        // frame; everything else may reuse a recent extraction.
-        if (breakProgress == null && !globallyRendered) {
-            BlockEntityRenderState cached = EntityCuller.get().reuseBlockEntityState(blockEntity);
-            if (cached != null) {
-                cir.setReturnValue(cached);
-            }
+
+        BlockEntityRenderState cached = BlockEntityCuller.reusableState(blockEntity, breakProgress, globallyRendered);
+        if (cached != null
+                && BlockEntityCuller.passesRendererChecks(blockEntity, this.getRenderer(blockEntity), this.cameraPos)) {
+            BlockEntityCuller.onReused();
+            cir.setReturnValue(cached);
         }
     }
 
@@ -46,21 +44,6 @@ public abstract class BlockEntityRenderDispatcherMixin {
                                                 ModelFeatureRenderer.CrumblingOverlay breakProgress,
                                                 boolean globallyRendered,
                                                 CallbackInfoReturnable<BlockEntityRenderState> cir) {
-        if (breakProgress == null && !globallyRendered) {
-            EntityCuller.get().storeBlockEntityState(blockEntity, cir.getReturnValue());
-        }
-    }
-
-    /** Culls block entities past {@code blockEntityMaxDistance}; 0 keeps vanilla behaviour. */
-    private static boolean isBlockEntityBeyondDistance(BlockEntity blockEntity, Vec3 cameraPos) {
-        double maxDistance = VanguardConfig.get().blockEntityMaxDistance;
-        if (maxDistance <= 0.0 || cameraPos == null) {
-            return false;
-        }
-        BlockPos pos = blockEntity.getBlockPos();
-        double dx = pos.getX() + 0.5 - cameraPos.x;
-        double dy = pos.getY() + 0.5 - cameraPos.y;
-        double dz = pos.getZ() + 0.5 - cameraPos.z;
-        return dx * dx + dy * dy + dz * dz > maxDistance * maxDistance;
+        BlockEntityCuller.store(blockEntity, cir.getReturnValue(), breakProgress, globallyRendered);
     }
 }

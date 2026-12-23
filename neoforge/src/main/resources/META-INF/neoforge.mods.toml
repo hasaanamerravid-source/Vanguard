@@ -9,7 +9,7 @@ displayName = "Vanguard"
 iconFile = "assets/vanguard/icon.png"
 authors = "Hasaan Amer"
 description = '''
-Client-side predictive entity culling, occlusion culling, and foveated level-of-detail for Minecraft 26.4.
+Client-side predictive entity culling, occlusion culling, and foveated level-of-detail for Minecraft 26.4.1.
 '''
 
 [[mixins]]
@@ -18,20 +18,20 @@ config = "vanguard.neoforge.mixins.json"
 [[dependencies.vanguard]]
 modId = "neoforge"
 type = "required"
-versionRange = "[26.4.0.0-beta,)"
+versionRange = "[26.4.1.0-beta,)"
 ordering = "NONE"
 side = "CLIENT"
 
 [[dependencies.vanguard]]
 modId = "minecraft"
 type = "required"
-versionRange = "[26.4, 26.5)"
+versionRange = "[26.4.1, 26.5)"
 ordering = "NONE"
 side = "CLIENT"
 
 [[dependencies.vanguard]]
 modId = "cloth_config"
 type = "required"
-versionRange = "[26.3.0,)"
+versionRange = "[26.4.0,)"
 ordering = "NONE"
 side = "CLIENT"

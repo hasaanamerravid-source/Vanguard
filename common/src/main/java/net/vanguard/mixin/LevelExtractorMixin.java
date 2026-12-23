@@ -56,20 +56,27 @@ public abstract class LevelExtractorMixin {
     }
 
     /**
-     * Re-tests vanilla's per-entity render distance against a shortened range. Only shrinks the
-     * range, so anything vanilla already rejected stays rejected and anything vanilla accepted
-     * can only be removed, never added back.
+     * Re-tests vanilla's per-entity render distance against an optional absolute cap and a shortened
+     * range. Only shrinks the range, so anything vanilla already rejected stays rejected and
+     * anything vanilla accepted can only be removed, never added back.
      */
     private static boolean renderDistanceCulled(EntityCuller culler, Entity entity,
                                                 double camX, double camY, double camZ) {
+        double maxDistance = culler.entityMaxDistance();
         double scale = culler.entityRenderDistanceScale();
-        if (scale >= 1.0) {
+        if (maxDistance <= 0.0 && scale >= 1.0) {
             return false;
         }
         double dx = entity.getX() - camX;
         double dy = entity.getY() - camY;
         double dz = entity.getZ() - camZ;
         double distanceSq = dx * dx + dy * dy + dz * dz;
+        if (maxDistance > 0.0 && distanceSq > maxDistance * maxDistance) {
+            return true;
+        }
+        if (scale >= 1.0) {
+            return false;
+        }
         double invScaleSq = 1.0 / (scale * scale);
         return !entity.shouldRenderAtSqrDistance(distanceSq * invScaleSq);
     }

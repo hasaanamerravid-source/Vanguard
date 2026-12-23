@@ -3,6 +3,7 @@ package net.vanguard.culling;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -10,6 +11,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.vanguard.config.VanguardConfig;
@@ -20,32 +22,32 @@ import java.util.Locale;
 /**
  * Per-frame culling state and statistics.
  *
- * All methods are called from the client render thread. The only persistent
- * allocations are the predictive frustum, the animation cache, and the
- * bounded occlusion caches; the steady-state hot path allocates nothing.
+ * <p>All methods are called from the client render thread. The only persistent allocations are the
+ * predictive frustum, the view cone, the two bounded LOD caches, and the occlusion caches; the
+ * steady-state hot path allocates nothing.</p>
  */
 public final class EntityCuller {
     private static final EntityCuller INSTANCE = new EntityCuller();
     private static final int STATE_CACHE_LIMIT = 2048;
     private static final int BLOCK_ENTITY_CACHE_LIMIT = 4096;
+    private static final long CACHE_STALE_FRAMES = 600L;
+    private static final float DEFAULT_ASPECT_RATIO = 16.0F / 9.0F;
 
     private final VanguardConfig config = VanguardConfig.get();
     private final Int2ObjectOpenHashMap<CachedState> stateCache = new Int2ObjectOpenHashMap<>();
     private final Long2ObjectOpenHashMap<CachedBlockEntityState> blockEntityStateCache = new Long2ObjectOpenHashMap<>();
+    private final ViewCone viewCone = new ViewCone();
 
     private Frustum predictiveFrustum;
     private Frustum predictiveBase;
     private boolean predictiveActive;
     private boolean cameraValid;
     private boolean hasCameraSample;
+    private Level level;
 
     private double cameraX;
     private double cameraY;
     private double cameraZ;
-    private float forwardX;
-    private float forwardY;
-    private float forwardZ;
-    private float fov;
 
     private double lastCameraX;
     private double lastCameraY;
@@ -83,7 +85,20 @@ public final class EntityCuller {
         this.cameraValid = camera != null;
         this.predictiveActive = false;
 
+        Minecraft minecraft = Minecraft.getInstance();
+        Level currentLevel = minecraft == null ? null : minecraft.level;
+        if (currentLevel != this.level) {
+            // Entity ids and block positions are only unique within one client level. Keeping
+            // render states across a dimension change could hand an unrelated entity or block
+            // entity a stale state.
+            this.level = currentLevel;
+            this.stateCache.clear();
+            this.blockEntityStateCache.clear();
+            this.hasCameraSample = false;
+        }
+
         if (!this.cameraValid) {
+            this.viewCone.clear();
             this.hasCameraSample = false;
             return;
         }
@@ -93,11 +108,23 @@ public final class EntityCuller {
         this.cameraY = position.y();
         this.cameraZ = position.z();
 
+        float aspectRatio = DEFAULT_ASPECT_RATIO;
+        if (minecraft != null && minecraft.getWindow() != null) {
+            int width = minecraft.getWindow().getWidth();
+            int height = minecraft.getWindow().getHeight();
+            if (width > 0 && height > 0) {
+                aspectRatio = (float) width / (float) height;
+            }
+        }
         Vector3fc forward = camera.forwardVector();
-        this.forwardX = forward.x();
-        this.forwardY = forward.y();
-        this.forwardZ = forward.z();
-        this.fov = camera.getFov();
+        Vector3fc left = camera.leftVector();
+        Vector3fc up = camera.upVector();
+        this.viewCone.update(
+                forward.x(), forward.y(), forward.z(),
+                -left.x(), -left.y(), -left.z(),
+                up.x(), up.y(), up.z(),
+                camera.getFov(), aspectRatio
+        );
 
         double cameraSpeed = 0.0;
         float yawDelta = 0.0F;
@@ -109,8 +136,8 @@ public final class EntityCuller {
             double distanceSq = dx * dx + dy * dy + dz * dz;
             if (distanceSq < 1024.0) {
                 cameraSpeed = Math.sqrt(distanceSq);
-                yawDelta = (float) Math.abs(Mth.wrapDegrees((double) (camera.yRot() - this.lastYaw)));
-                pitchDelta = (float) Math.abs(Mth.wrapDegrees((double) (camera.xRot() - this.lastPitch)));
+                yawDelta = (float) Math.abs(Mth.wrapDegrees(camera.yRot() - this.lastYaw));
+                pitchDelta = (float) Math.abs(Mth.wrapDegrees(camera.xRot() - this.lastPitch));
             }
         }
 
@@ -148,8 +175,10 @@ public final class EntityCuller {
         } else {
             this.predictiveFrustum.set(base);
         }
-        // Negative offset moves the frustum origin backwards along the view
-        // direction, keeping entities that are about to enter the screen.
+        // Moving the cull frustum origin backwards widens its cross-section around the real camera
+        // and keeps entities about to enter the screen. The offset is capped by the config, well
+        // inside the entity render distance, so the slightly shorter far plane cannot cull an
+        // entity that vanilla would render.
         this.predictiveFrustum.offset((float) -offset);
         this.predictiveBase = base;
         this.predictiveActive = true;
@@ -166,6 +195,11 @@ public final class EntityCuller {
     /** Multiplier applied to vanilla per-entity render distance; 1.0 keeps vanilla behaviour. */
     public double entityRenderDistanceScale() {
         return this.config.entityRenderDistance;
+    }
+
+    /** Absolute entity render distance cap; 0 keeps vanilla behaviour. */
+    public double entityMaxDistance() {
+        return this.config.entityMaxDistance;
     }
 
     public void onCandidate() {
@@ -198,10 +232,9 @@ public final class EntityCuller {
     }
 
     /**
-     * Returns the cached state when this entity is currently in the lowest
-     * level of detail and its refresh interval has not elapsed. Returning
-     * null asks vanilla to run a full extraction, which also refreshes the
-     * cache.
+     * Returns the cached state when this entity is currently in the lowest level of detail and its
+     * refresh interval has not elapsed. Returning null asks vanilla to run a full extraction, which
+     * also refreshes the cache.
      */
     public EntityRenderState reuseState(Entity entity, float partialTicks) {
         if (!canDecimate(entity)) {
@@ -210,6 +243,7 @@ public final class EntityCuller {
 
         CachedState cached = this.stateCache.get(entity.getId());
         if (cached == null
+                || cached.entity != entity
                 || cached.state.entityType != entity.getType()
                 || this.frame - cached.frame >= this.config.animationRefreshFrames) {
             return null;
@@ -217,8 +251,8 @@ public final class EntityCuller {
 
         EntityRenderState state = cached.state;
         updatePosition(state, entity, partialTicks);
-        // The cached state was finalized on a previous frame. Its shadow
-        // pieces would otherwise be submitted again at the old position.
+        // The cached state was finalized on a previous frame. Its shadow pieces would otherwise be
+        // submitted again at the old position.
         state.shadowRadius = 0.0F;
         state.shadowPieces.clear();
         this.throttled++;
@@ -226,49 +260,100 @@ public final class EntityCuller {
     }
 
     public void storeState(Entity entity, EntityRenderState state) {
-        if (state == null || !canDecimate(entity)) {
+        if (state == null) {
+            return;
+        }
+        int entityId = entity.getId();
+        if (!canDecimate(entity)) {
+            // Vanilla just extracted a fresh, non-LOD state. Drop any older LOD entry so a quick
+            // return to the periphery cannot resurrect a state from before this extraction.
+            this.stateCache.remove(entityId);
+            return;
+        }
+        CachedState existing = this.stateCache.get(entityId);
+        if (existing != null && existing.entity == entity && existing.state == state) {
+            // The state came back from the cache. Keep its original extraction frame so the
+            // refresh interval actually elapses instead of resetting on every reused frame.
             return;
         }
         if (this.stateCache.size() >= STATE_CACHE_LIMIT) {
-            this.stateCache.clear();
+            pruneStateCache();
         }
-        this.stateCache.put(entity.getId(), new CachedState(state, this.frame));
+        this.stateCache.put(entityId, new CachedState(entity, state, this.frame));
     }
 
     /**
-     * Block entity counterpart of {@link #reuseState}. Returns the cached
-     * extraction when this block entity is in the lowest level of detail and
-     * its refresh interval has not elapsed; null asks vanilla to extract again.
+     * Block entity counterpart of {@link #reuseState}. Returns the cached extraction when this
+     * block entity is in the lowest level of detail and its refresh interval has not elapsed; null
+     * asks vanilla to extract again.
+     *
+     * <p>This method deliberately does not change the throttled counter. Callers first validate
+     * vanilla's renderer and visibility checks and then call {@link #onBlockEntityThrottled()}
+     * only when the cached state is actually used.</p>
      */
-    public BlockEntityRenderState reuseBlockEntityState(BlockEntity blockEntity) {
+    public BlockEntityRenderState reusableBlockEntityState(BlockEntity blockEntity) {
         if (!canThrottleBlockEntity(blockEntity)) {
             return null;
         }
         CachedBlockEntityState cached = this.blockEntityStateCache.get(blockEntity.getBlockPos().asLong());
         if (cached == null
+                || cached.blockEntity != blockEntity
                 || cached.state.blockEntityType != blockEntity.getType()
                 || this.frame - cached.frame >= this.config.blockEntityRefreshFrames) {
             return null;
         }
-        this.blockEntitiesThrottled++;
         return cached.state;
     }
 
+    /** Drops a cached block entity extraction, for example while it is being broken. */
+    public void invalidateBlockEntityState(BlockEntity blockEntity) {
+        this.blockEntityStateCache.remove(blockEntity.getBlockPos().asLong());
+    }
+
     public void storeBlockEntityState(BlockEntity blockEntity, BlockEntityRenderState state) {
+        long key = blockEntity.getBlockPos().asLong();
         if (state == null || !canThrottleBlockEntity(blockEntity)) {
+            // Nothing was extracted, the entity left LOD range, or the caller bypassed the cache
+            // (breaking overlay, globally rendered). Invalidate any older entry either way.
+            this.blockEntityStateCache.remove(key);
             return;
         }
-        long key = blockEntity.getBlockPos().asLong();
         CachedBlockEntityState existing = this.blockEntityStateCache.get(key);
-        if (existing != null && existing.state == state) {
-            // The state came back from the cache; keep its original age so the
-            // refresh interval still elapses.
+        if (existing != null && existing.blockEntity == blockEntity && existing.state == state) {
+            // The state came back from the cache; keep its original age so the refresh interval
+            // still elapses.
             return;
+        }
+        if (this.blockEntityStateCache.size() >= BLOCK_ENTITY_CACHE_LIMIT) {
+            pruneBlockEntityStateCache();
+        }
+        this.blockEntityStateCache.put(key, new CachedBlockEntityState(blockEntity, state, this.frame));
+    }
+
+    private void pruneStateCache() {
+        long cutoff = this.frame - CACHE_STALE_FRAMES;
+        var iterator = this.stateCache.int2ObjectEntrySet().iterator();
+        while (iterator.hasNext()) {
+            if (iterator.next().getValue().frame < cutoff) {
+                iterator.remove();
+            }
+        }
+        if (this.stateCache.size() >= STATE_CACHE_LIMIT) {
+            this.stateCache.clear();
+        }
+    }
+
+    private void pruneBlockEntityStateCache() {
+        long cutoff = this.frame - CACHE_STALE_FRAMES;
+        var iterator = this.blockEntityStateCache.long2ObjectEntrySet().iterator();
+        while (iterator.hasNext()) {
+            if (iterator.next().getValue().frame < cutoff) {
+                iterator.remove();
+            }
         }
         if (this.blockEntityStateCache.size() >= BLOCK_ENTITY_CACHE_LIMIT) {
             this.blockEntityStateCache.clear();
         }
-        this.blockEntityStateCache.put(key, new CachedBlockEntityState(state, this.frame));
     }
 
     private boolean canThrottleBlockEntity(BlockEntity blockEntity) {
@@ -298,23 +383,16 @@ public final class EntityCuller {
         double dy = y - this.cameraY;
         double dz = z - this.cameraZ;
         double distanceSq = dx * dx + dy * dy + dz * dz;
+        // The minimum distance is a hard guarantee: particles closer than it are never culled,
+        // even when particleMaxDistance is set lower than particleMinDistance.
+        if (distanceSq <= this.config.particleMinDistance * this.config.particleMinDistance) {
+            return false;
+        }
         double maxDistance = this.config.particleMaxDistance;
         if (maxDistance > 0.0 && distanceSq > maxDistance * maxDistance) {
             return true;
         }
-        if (distanceSq <= this.config.particleMinDistance * this.config.particleMinDistance) {
-            return false;
-        }
-
-        double inverseDistance = 1.0 / Math.sqrt(distanceSq);
-        double dot = (dx * this.forwardX + dy * this.forwardY + dz * this.forwardZ) * inverseDistance;
-        if (dot <= 0.0) {
-            return true;
-        }
-
-        double halfFov = Math.max(10.0, this.fov * 0.5);
-        double angle = Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, dot))));
-        return angle / halfFov > this.config.particleFovRatio;
+        return this.viewCone.isOutside(dx, dy, dz, this.config.particleFovRatio);
     }
 
     public boolean isDebugLineEnabled() {
@@ -364,7 +442,7 @@ public final class EntityCuller {
     }
 
     private int lodLevelAt(double x, double y, double z) {
-        if (!this.config.enabled || !this.cameraValid) {
+        if (!this.config.enabled || !this.cameraValid || !this.viewCone.isValid()) {
             return 0;
         }
 
@@ -376,12 +454,7 @@ public final class EntityCuller {
             return 0;
         }
 
-        double inverseDistance = 1.0 / Math.sqrt(distanceSq);
-        double dot = (dx * this.forwardX + dy * this.forwardY + dz * this.forwardZ) * inverseDistance;
-        double halfFov = Math.max(10.0, this.fov * 0.5);
-        double angle = Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, dot))));
-        double eccentricity = angle / halfFov;
-
+        double eccentricity = this.viewCone.eccentricity(dx, dy, dz);
         double nearSq = this.config.lodNearDistance * this.config.lodNearDistance;
         double farSq = this.config.lodFarDistance * this.config.lodFarDistance;
 
@@ -401,6 +474,7 @@ public final class EntityCuller {
         state.x = Mth.lerp(partialTicks, entity.xOld, entity.getX());
         state.y = Mth.lerp(partialTicks, entity.yOld, entity.getY());
         state.z = Mth.lerp(partialTicks, entity.zOld, entity.getZ());
+        state.ageInTicks = entity.tickCount + partialTicks;
 
         double dx = state.x - this.cameraX;
         double dy = state.y - this.cameraY;
@@ -409,20 +483,24 @@ public final class EntityCuller {
     }
 
     private static final class CachedState {
+        private final Entity entity;
         private final EntityRenderState state;
         private final long frame;
 
-        private CachedState(EntityRenderState state, long frame) {
+        private CachedState(Entity entity, EntityRenderState state, long frame) {
+            this.entity = entity;
             this.state = state;
             this.frame = frame;
         }
     }
 
     private static final class CachedBlockEntityState {
+        private final BlockEntity blockEntity;
         private final BlockEntityRenderState state;
         private final long frame;
 
-        private CachedBlockEntityState(BlockEntityRenderState state, long frame) {
+        private CachedBlockEntityState(BlockEntity blockEntity, BlockEntityRenderState state, long frame) {
+            this.blockEntity = blockEntity;
             this.state = state;
             this.frame = frame;
         }

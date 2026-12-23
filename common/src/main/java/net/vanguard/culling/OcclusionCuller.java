@@ -108,9 +108,12 @@ public final class OcclusionCuller {
         long now = Util.getMillis();
         EntitySample sample = this.entitySamples.get(entityId);
         if (sample != null && sample.expiresAt >= now
+                && sample.entity == entity
                 && Math.abs(sample.x - entity.getX()) < 1.0
                 && Math.abs(sample.y - entity.getY()) < 1.0
-                && Math.abs(sample.z - entity.getZ()) < 1.0) {
+                && Math.abs(sample.z - entity.getZ()) < 1.0
+                && sample.width == entity.getBbWidth()
+                && sample.height == entity.getBbHeight()) {
             return sample.occluded;
         }
 
@@ -124,11 +127,14 @@ public final class OcclusionCuller {
             this.entitySamples.clear();
         }
         this.entitySamples.put(entityId, new EntitySample(
+                entity,
                 occluded,
                 now + config.occlusionCacheMillis,
                 entity.getX(),
                 entity.getY(),
-                entity.getZ()
+                entity.getZ(),
+                entity.getBbWidth(),
+                entity.getBbHeight()
         ));
         return occluded;
     }
@@ -166,7 +172,7 @@ public final class OcclusionCuller {
         long now = Util.getMillis();
         long key = pos.asLong();
         BlockEntitySample sample = this.blockEntitySamples.get(key);
-        if (sample != null && sample.expiresAt >= now) {
+        if (sample != null && sample.expiresAt >= now && sample.blockEntity == blockEntity) {
             return sample.occluded;
         }
 
@@ -175,17 +181,17 @@ public final class OcclusionCuller {
         }
         this.blockEntityTests++;
 
-        // The block entity's own block is not an occluder; a ray that reaches
-        // the block entity must still be considered visible.
+        // The block entity's own block is the target cell and is never treated as an occluder, so a
+        // ray that reaches the block entity is always considered visible.
         boolean occluded = isBlocked(blockEntityLevel, cameraPosition.x, cameraPosition.y, cameraPosition.z,
-                targetX, targetY, targetZ, pos)
+                targetX, targetY, targetZ)
                 && isBlocked(blockEntityLevel, cameraPosition.x, cameraPosition.y, cameraPosition.z,
-                targetX, pos.getY() + 0.9, targetZ, pos);
+                targetX, pos.getY() + 0.9, targetZ);
 
         if (this.blockEntitySamples.size() >= CACHE_LIMIT) {
             this.blockEntitySamples.clear();
         }
-        this.blockEntitySamples.put(key, new BlockEntitySample(occluded, now + config.occlusionCacheMillis));
+        this.blockEntitySamples.put(key, new BlockEntitySample(blockEntity, occluded, now + config.occlusionCacheMillis));
         return occluded;
     }
 
@@ -231,22 +237,22 @@ public final class OcclusionCuller {
 
         // Check the nearest, most likely-to-be-visible point first. Visible
         // entities normally cost a single ray.
-        if (!isBlocked(level, cameraX, cameraY, cameraZ, centerX, centerY, centerZ, null)) {
+        if (!isBlocked(level, cameraX, cameraY, cameraZ, centerX, centerY, centerZ)) {
             return false;
         }
-        if (!isBlocked(level, cameraX, cameraY, cameraZ, centerX, centerY + offsetY, centerZ, null)) {
+        if (!isBlocked(level, cameraX, cameraY, cameraZ, centerX, centerY + offsetY, centerZ)) {
             return false;
         }
-        if (!isBlocked(level, cameraX, cameraY, cameraZ, centerX + offsetX, centerY, centerZ, null)) {
+        if (!isBlocked(level, cameraX, cameraY, cameraZ, centerX + offsetX, centerY, centerZ)) {
             return false;
         }
-        if (!isBlocked(level, cameraX, cameraY, cameraZ, centerX - offsetX, centerY, centerZ, null)) {
+        if (!isBlocked(level, cameraX, cameraY, cameraZ, centerX - offsetX, centerY, centerZ)) {
             return false;
         }
-        if (!isBlocked(level, cameraX, cameraY, cameraZ, centerX, centerY, centerZ + offsetZ, null)) {
+        if (!isBlocked(level, cameraX, cameraY, cameraZ, centerX, centerY, centerZ + offsetZ)) {
             return false;
         }
-        return isBlocked(level, cameraX, cameraY, cameraZ, centerX, centerY, centerZ - offsetZ, null);
+        return isBlocked(level, cameraX, cameraY, cameraZ, centerX, centerY, centerZ - offsetZ);
     }
 
     /**
@@ -254,7 +260,7 @@ public final class OcclusionCuller {
      * true only when a full opaque block is crossed before the target cell.
      */
     private boolean isBlocked(Level level, double startX, double startY, double startZ,
-                              double endX, double endY, double endZ, BlockPos ignoredPos) {
+                              double endX, double endY, double endZ) {
         int cellX = Mth.floor(startX);
         int cellY = Mth.floor(startY);
         int cellZ = Mth.floor(startZ);
@@ -305,9 +311,6 @@ public final class OcclusionCuller {
             }
 
             this.cursor.set(cellX, cellY, cellZ);
-            if (ignoredPos != null && ignoredPos.equals(this.cursor)) {
-                continue;
-            }
             if (level.getBlockState(this.cursor).isSolidRender()) {
                 return true;
             }
@@ -316,26 +319,35 @@ public final class OcclusionCuller {
     }
 
     private static final class EntitySample {
+        private final Entity entity;
         private final boolean occluded;
         private final long expiresAt;
         private final double x;
         private final double y;
         private final double z;
+        private final float width;
+        private final float height;
 
-        private EntitySample(boolean occluded, long expiresAt, double x, double y, double z) {
+        private EntitySample(Entity entity, boolean occluded, long expiresAt,
+                             double x, double y, double z, float width, float height) {
+            this.entity = entity;
             this.occluded = occluded;
             this.expiresAt = expiresAt;
             this.x = x;
             this.y = y;
             this.z = z;
+            this.width = width;
+            this.height = height;
         }
     }
 
     private static final class BlockEntitySample {
+        private final BlockEntity blockEntity;
         private final boolean occluded;
         private final long expiresAt;
 
-        private BlockEntitySample(boolean occluded, long expiresAt) {
+        private BlockEntitySample(BlockEntity blockEntity, boolean occluded, long expiresAt) {
+            this.blockEntity = blockEntity;
             this.occluded = occluded;
             this.expiresAt = expiresAt;
         }

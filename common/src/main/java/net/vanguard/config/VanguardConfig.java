@@ -10,8 +10,10 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
 /**
  * Plain JSON configuration stored at {@code config/vanguard.json}. The file is read once, on the
@@ -51,6 +53,8 @@ public final class VanguardConfig {
 
     /** Scales vanilla per-entity render distance down; 1.0 keeps vanilla behaviour. */
     public double entityRenderDistance = 1.0;
+    /** Entities farther than this many blocks are not rendered; 0 keeps vanilla behaviour. */
+    public double entityMaxDistance = 0.0;
 
     public boolean particleCulling = true;
     public double particleMinDistance = 12.0;
@@ -80,26 +84,42 @@ public final class VanguardConfig {
 
     private static VanguardConfig load() {
         Path path = configPath();
-        boolean existed = Files.exists(path);
+        boolean writeBack = !Files.exists(path);
         VanguardConfig config = new VanguardConfig();
 
-        if (existed) {
+        if (!writeBack) {
             try (BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
                 VanguardConfig parsed = GSON.fromJson(reader, VanguardConfig.class);
                 if (parsed != null) {
                     config = parsed;
+                } else {
+                    writeBack = true;
                 }
             } catch (IOException | JsonParseException exception) {
-                Vanguard.LOGGER.warn("Could not read {}; using defaults", path, exception);
+                Vanguard.LOGGER.warn("Could not read {}; keeping a copy as {}.broken and using defaults",
+                        path, path.getFileName(), exception);
+                backupBroken(path);
+                writeBack = true;
             }
         }
 
         config.validate();
 
-        if (!existed) {
+        if (writeBack) {
+            // Repair a missing, empty, or malformed file immediately so the next launch does not
+            // repeat the same warning.
             config.save(path);
         }
         return config;
+    }
+
+    private static void backupBroken(Path path) {
+        Path backup = path.resolveSibling(path.getFileName() + ".broken");
+        try {
+            Files.copy(path, backup, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException exception) {
+            Vanguard.LOGGER.warn("Could not back up {} to {}", path, backup, exception);
+        }
     }
 
     /** Clamps every field into range and persists this config to {@code config/vanguard.json}. */
@@ -136,6 +156,7 @@ public final class VanguardConfig {
         target.lodFoveaRatio = source.lodFoveaRatio;
         target.animationRefreshFrames = source.animationRefreshFrames;
         target.entityRenderDistance = source.entityRenderDistance;
+        target.entityMaxDistance = source.entityMaxDistance;
         target.particleCulling = source.particleCulling;
         target.particleMinDistance = source.particleMinDistance;
         target.particleFovRatio = source.particleFovRatio;
@@ -173,6 +194,7 @@ public final class VanguardConfig {
         animationRefreshFrames = clamp(animationRefreshFrames, 2, 20);
 
         entityRenderDistance = clamp(entityRenderDistance, 0.25, 1.0, 1.0);
+        entityMaxDistance = clamp(entityMaxDistance, 0.0, 512.0, 0.0);
 
         particleMinDistance = clamp(particleMinDistance, 0.0, 64.0, 12.0);
         particleFovRatio = clamp(particleFovRatio, 0.1, 3.0, 1.0);
@@ -180,13 +202,32 @@ public final class VanguardConfig {
     }
 
     private void save(Path path) {
+        Path temporary = null;
         try {
-            Files.createDirectories(path.getParent());
-            try (Writer writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
+            Path directory = path.getParent();
+            Files.createDirectories(directory);
+            // Write a complete sibling file first, then replace the config in one step. A crash or
+            // full disk can no longer leave a half-written vanguard.json behind.
+            temporary = Files.createTempFile(directory, "vanguard-", ".json.tmp");
+            try (Writer writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {
                 GSON.toJson(this, writer);
             }
+            try {
+                Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException exception) {
+                Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
+            }
+            temporary = null;
         } catch (IOException exception) {
             Vanguard.LOGGER.warn("Could not write {}", path, exception);
+        } finally {
+            if (temporary != null) {
+                try {
+                    Files.deleteIfExists(temporary);
+                } catch (IOException ignored) {
+                    // Best-effort cleanup of the temporary file.
+                }
+            }
         }
     }
 

@@ -126,6 +126,12 @@ public final class VanguardConfigScreen {
                 .setTooltip(Component.translatable("vanguard.config.entityRenderDistance.tooltip"))
                 .setSaveConsumer(value -> config.entityRenderDistance = value)
                 .build());
+        lod.addEntry(entries.startDoubleField(Component.translatable("vanguard.config.entityMaxDistance"), config.entityMaxDistance)
+                .setDefaultValue(0.0)
+                .setMin(0.0).setMax(512.0)
+                .setTooltip(Component.translatable("vanguard.config.entityMaxDistance.tooltip"))
+                .setSaveConsumer(value -> config.entityMaxDistance = value)
+                .build());
         lod.addEntry(entries.startBooleanToggle(Component.translatable("vanguard.config.blockEntityLod"), config.blockEntityLod)
                 .setDefaultValue(true)
                 .setSaveConsumer(value -> config.blockEntityLod = value)
